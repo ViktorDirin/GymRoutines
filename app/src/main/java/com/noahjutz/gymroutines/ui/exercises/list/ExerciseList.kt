@@ -84,7 +84,7 @@ fun ExerciseList(
         contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
         topBar = {
             TopBar(
-                title = stringResource(R.string.screen_exercise_list),
+                title = "My Exercises",
                 actions = {
                     Box {
                         var expanded by remember { mutableStateOf(false) }

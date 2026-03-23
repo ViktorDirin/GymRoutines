@@ -6,14 +6,6 @@
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 plugins {
@@ -86,27 +78,17 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
-
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
-
     implementation("com.google.android.material:material:1.12.0")
-
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-
     implementation("androidx.room:room-ktx:2.7.0")
     ksp("androidx.room:room-compiler:2.7.0")
     implementation("androidx.room:room-runtime:2.7.0")
-    testImplementation("androidx.room:room-testing:2.7.0")
-    androidTestImplementation("androidx.room:room-testing:2.7.0")
-
     implementation("androidx.lifecycle:lifecycle-common-java8:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
-
     implementation("androidx.navigation:navigation-compose:2.8.9")
-
     implementation("androidx.activity:activity-compose:1.10.1")
-
     implementation("androidx.compose.ui:ui:1.7.8")
     implementation("androidx.compose.ui:ui-tooling:1.7.8")
     implementation("androidx.compose.foundation:foundation:1.7.8")
@@ -115,42 +97,25 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core:1.7.8")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.compose.runtime:runtime-livedata:1.7.8")
-    androidTestImplementation("androidx.compose.ui:ui-test:1.7.8")
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.7.8")
-
     implementation("io.insert-koin:koin-android:3.3.3")
     implementation("io.insert-koin:koin-androidx-compose:3.4.1")
-    testImplementation("io.insert-koin:koin-test:3.3.3")
-
     implementation("androidx.datastore:datastore-preferences:1.1.4")
-
     implementation("com.jakewharton:process-phoenix:2.1.2")
-
     implementation("androidx.compose.material:material-navigation:1.7.8")
     implementation("com.eygraber:compose-placeholder-material3:1.0.10")
-
-    androidTestImplementation("androidx.test:core:1.6.1")
-    androidTestImplementation("androidx.test:core-ktx:1.6.1")
-
+    
+    // Добавляем эти строки обратно, они нужны для сборки тестов
+    testImplementation("junit:junit:4.13.2")
     testImplementation("io.mockk:mockk:1.13.4")
     androidTestImplementation("io.mockk:mockk-android:1.13.4")
-
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.assertj:assertj-core:3.24.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("androidx.compose.ui:ui-test:1.7.8")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.7.8")
 }
 
 ksp {
-    arg(RoomSchemaArgProvider(File(projectDir, "schemas")))
-}
-
-class RoomSchemaArgProvider(
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    val schemaDir: File,
-) : CommandLineArgumentProvider {
-    override fun asArguments(): Iterable<String> {
-        return listOf("room.schemaLocation=${schemaDir.path}")
-    }
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 kotlin {

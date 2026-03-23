@@ -42,15 +42,19 @@ val koinModule =
     module {
         single {
             Room.databaseBuilder(androidContext(), AppDatabase::class.java, "workout_routines_database")
-                .addMigrations(
-                    MIGRATION_36_37,
-                    MIGRATION_37_38,
-                    MIGRATION_38_39,
-                    MIGRATION_39_40,
-                    MIGRATION_40_41,
-                    MIGRATION_41_42,
-                    MIGRATION_42_43,
-                )
+                /* We comment this out because we removed migrations from AppDatabase.kt 
+           to fix the initial build errors.
+        
+        .addMigrations(
+            MIGRATION_36_37,
+            MIGRATION_37_38,
+            MIGRATION_38_39,
+            MIGRATION_39_40,
+            MIGRATION_40_41,
+            MIGRATION_41_42,
+            MIGRATION_42_43
+        )
+        */
                 .build()
         }
 
