@@ -2,6 +2,7 @@ package com.noahjutz.gymroutines.ui.settings.data
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.noahjutz.gymroutines.R
 import com.noahjutz.gymroutines.ui.components.TopBar
@@ -40,6 +42,7 @@ fun DataSettings(
     popBackStack: () -> Unit,
     viewModel: DataSettingsViewModel = getViewModel(),
 ) {
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -139,6 +142,14 @@ fun DataSettings(
                 headlineContent = { Text(stringResource(R.string.pref_restore_data)) },
                 supportingContent = { Text(stringResource(R.string.pref_detail_restore_data)) },
                 leadingContent = { Icon(Icons.Default.SettingsBackupRestore, null) },
+            )
+            ListItem(
+                modifier = Modifier.clickable {
+                    viewModel.exportWorkoutsToTextFile()
+                },
+                headlineContent = { Text("Export Workouts to Text") },
+                supportingContent = { Text("Export all workouts as a text file") },
+                leadingContent = { Icon(Icons.Default.SaveAlt, null) },
             )
         }
     }
