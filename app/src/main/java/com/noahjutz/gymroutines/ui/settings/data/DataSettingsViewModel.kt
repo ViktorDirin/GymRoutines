@@ -10,10 +10,6 @@ import androidx.lifecycle.viewModelScope
 import com.jakewharton.processphoenix.ProcessPhoenix
 import com.noahjutz.gymroutines.data.AppDatabase
 import com.noahjutz.gymroutines.data.AppPrefs
-import android.content.ContentValues
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.util.Log
 import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
@@ -88,67 +84,92 @@ class DataSettingsViewModel(
         }
     }
 
-    fun exportWorkoutsToTextFile() {
+    /** Returns a timestamped filename, e.g. GymExport_20260325_2153.csv */
+    fun generateCsvFileName(): String {
+        val formatter = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).apply {
+            timeZone = TimeZone.getDefault()
+        }
+        return "GymExport_${formatter.format(Date())}.csv"
+    }
+
+    /**
+     * Builds and returns the full CSV content string.
+     * Date column:       yyyy-MM-dd (local time)
+     * Start/End Time:    HH:mm (local 24h, no seconds)
+     * Set Time column:   mm:ss duration from WorkoutSet.time (seconds), empty if null or 0
+     */
+    suspend fun generateCsvContent(): String {
+        val dateFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).apply {
+            timeZone = TimeZone.getDefault()
+        }
+        val timeFormatter = SimpleDateFormat("HH:mm", Locale.getDefault()).apply {
+            timeZone = TimeZone.getDefault()
+        }
+
+        val workouts = database.workoutDao.getWorkouts().first()
+        val sb = StringBuilder()
+        sb.appendLine("Date,Routine,Start Time,End Time,Set Time,Exercise,Set,Reps,Weight (kg)")
+
+        for (workout in workouts) {
+            val date = dateFormatter.format(workout.startTime)
+            val startTime = timeFormatter.format(workout.startTime)
+            val endTime = timeFormatter.format(workout.endTime)
+
+            val routine = database.routineDao.getRoutineOld(workout.routineId)
+            val routineName = (routine?.name ?: "Unknown Routine").escapeCsv()
+
+            val workoutWithSets = database.workoutDao.getWorkoutWithSetGroups(workout.workoutId)
+            if (workoutWithSets != null) {
+                // Sort set groups by position to preserve training order
+                val sortedGroups = workoutWithSets.setGroups.sortedBy { it.group.position }
+
+                for (setGroupWithSets in sortedGroups) {
+                    val exercise = database.exerciseDao.getExercise(setGroupWithSets.group.exerciseId)
+                    val exerciseName = (exercise?.name ?: "Unknown Exercise").escapeCsv()
+                    // Sort sets by primary key as insertion-order proxy
+                    val sortedSets = setGroupWithSets.sets.sortedBy { it.workoutSetId }
+
+                    for ((index, set) in sortedSets.withIndex()) {
+                        val reps = set.reps?.toString() ?: ""
+                        val weight = set.weight?.toString() ?: ""
+                        // WorkoutSet.time is a user-logged exercise duration in seconds
+                        val setTime = set.time
+                            ?.takeIf { it > 0 }
+                            ?.let { secs -> "%02d:%02d".format(secs / 60, secs % 60) }
+                            ?: ""
+                        sb.appendLine("$date,$routineName,$startTime,$endTime,$setTime,$exerciseName,${index + 1},$reps,$weight")
+                    }
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    /** Writes [csvContent] to the URI returned by the system file picker. */
+    fun writeCsvToUri(uri: Uri, csvContent: String) {
         viewModelScope.launch {
             try {
-                val workoutsFlow = database.workoutDao.getWorkouts()
-                val workouts = workoutsFlow.first()
-                val sb = java.lang.StringBuilder()
-                sb.appendLine("=== EXPORTED WORKOUTS ===")
-                for (workout in workouts) {
-                    sb.appendLine("Workout Date: ${workout.startTime}")
-                    
-                    val workoutWithSets = database.workoutDao.getWorkoutWithSetGroups(workout.workoutId)
-                    if (workoutWithSets != null) {
-                        for (setGroupWithSets in workoutWithSets.setGroups) {
-                            val exerciseId = setGroupWithSets.group.exerciseId
-                            val exercise = database.exerciseDao.getExercise(exerciseId)
-                            val exerciseName = exercise?.name ?: "Unknown Exercise"
-                            sb.appendLine("  Exercise: $exerciseName")
-                            
-                            for ((index, set) in setGroupWithSets.sets.withIndex()) {
-                                val weight = set.weight
-                                val reps = set.reps
-                                val weightStr = if (weight != null) "${weight}kg" else "-"
-                                val repsStr = if (reps != null) "$reps reps" else "-"
-                                sb.appendLine("    Set ${index + 1}: $weightStr x $repsStr")
-                            }
-                        }
-                    }
-                    sb.appendLine("-------------------------")
-                }
-                
                 withContext(Dispatchers.IO) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val resolver = application.contentResolver
-                        val contentValues = ContentValues().apply {
-                            put(MediaStore.MediaColumns.DISPLAY_NAME, "GymRoutines_Export.txt")
-                            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS)
-                        }
-                        
-                        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                        val uri = resolver.insert(collection, contentValues)
-                            ?: throw Exception("Failed to create MediaStore entry")
-                            
-                        resolver.openOutputStream(uri)?.use { outputStream ->
-                            outputStream.write(sb.toString().toByteArray())
-                        } ?: throw Exception("Failed to open output stream")
-                    } else {
-                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-                        if (!dir.exists() && !dir.mkdirs()) {
-                            throw Exception("Failed to create Documents directory")
-                        }
-                        val file = java.io.File(dir, "GymRoutines_Export.txt")
-                        file.writeText(sb.toString())
-                    }
+                    application.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(csvContent.toByteArray(Charsets.UTF_8))
+                    } ?: throw Exception("Failed to open output stream")
                 }
-                
-                Toast.makeText(application.applicationContext, "Exported to Documents/GymRoutines_Export.txt", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    application.applicationContext,
+                    "Export saved successfully.",
+                    Toast.LENGTH_LONG
+                ).show()
             } catch (e: Exception) {
-                Toast.makeText(application.applicationContext, "Error exporting: ${e.message}", Toast.LENGTH_LONG).show()
-                Log.e("ExportWorkouts", "Error exporting workouts", e)
+                Toast.makeText(
+                    application.applicationContext,
+                    "Error saving export: ${e.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+                Log.e("ExportWorkouts", "Error writing CSV to URI", e)
             }
         }
     }
+
+    private fun String.escapeCsv(): String =
+        if (contains(',') || contains('"') || contains('\n')) "\"${replace("\"", "\"\"")}\"" else this
 }

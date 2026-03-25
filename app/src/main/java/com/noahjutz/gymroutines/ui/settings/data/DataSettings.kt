@@ -2,7 +2,6 @@ package com.noahjutz.gymroutines.ui.settings.data
 
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -12,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material3.Icon
@@ -27,10 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.noahjutz.gymroutines.R
 import com.noahjutz.gymroutines.ui.components.TopBar
@@ -42,8 +40,12 @@ fun DataSettings(
     popBackStack: () -> Unit,
     viewModel: DataSettingsViewModel = getViewModel(),
 ) {
-    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // Holds generated CSV content between "generate" and "picker result" steps
+    val pendingCsvContent = remember { mutableStateOf<String?>(null) }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -90,15 +92,27 @@ fun DataSettings(
                 }
             }
 
+        // Step 2: user picks a save location → write the already-generated content
+        val exportCsvLauncher =
+            rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("text/csv"),
+            ) { uri ->
+                val content = pendingCsvContent.value
+                if (uri != null && content != null) {
+                    viewModel.writeCsvToUri(uri, content)
+                }
+                pendingCsvContent.value = null
+            }
+
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(paddingValues),
         ) {
             val isWorkoutInProgress by viewModel.isWorkoutInProgress.collectAsState(initial = true)
-            val scope = rememberCoroutineScope()
             val alertFinishWorkout = stringResource(R.string.alert_must_finish_workout)
             val buttonFinishWorkout = stringResource(R.string.btn_finish_workout)
+
             ListItem(
                 modifier =
                     Modifier.clickable {
@@ -127,6 +141,7 @@ fun DataSettings(
                 supportingContent = { Text(stringResource(R.string.pref_detail_back_up_data)) },
                 leadingContent = { Icon(Icons.Default.SaveAlt, null) },
             )
+
             ListItem(
                 modifier =
                     Modifier.clickable {
@@ -143,12 +158,18 @@ fun DataSettings(
                 supportingContent = { Text(stringResource(R.string.pref_detail_restore_data)) },
                 leadingContent = { Icon(Icons.Default.SettingsBackupRestore, null) },
             )
+
             ListItem(
                 modifier = Modifier.clickable {
-                    viewModel.exportWorkoutsToTextFile()
+                    // Step 1: build CSV in background, then open the system file picker
+                    scope.launch {
+                        val content = viewModel.generateCsvContent()
+                        pendingCsvContent.value = content
+                        exportCsvLauncher.launch(viewModel.generateCsvFileName())
+                    }
                 },
-                headlineContent = { Text("Export Workouts to Text") },
-                supportingContent = { Text("Export all workouts as a text file") },
+                headlineContent = { Text("Export Workouts to CSV") },
+                supportingContent = { Text("Choose where to save the CSV file") },
                 leadingContent = { Icon(Icons.Default.SaveAlt, null) },
             )
         }
